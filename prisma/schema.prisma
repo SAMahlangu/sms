@@ -1,0 +1,290 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Enums
+enum UserRole {
+  STUDENT
+  ADMIN
+  RESIDENCE_MANAGER
+  MAINTENANCE_STAFF
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  ALLOCATED
+}
+
+enum MaintenanceStatus {
+  OPEN
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  CLOSED
+}
+
+enum MaintenancePriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum NotificationType {
+  ANNOUNCEMENT
+  MAINTENANCE
+  PAYMENT
+  APPLICATION
+  SYSTEM
+}
+
+// User Models
+model User {
+  id            String     @id @default(cuid())
+  username      String     @unique
+  email         String     @unique
+  passwordHash  String
+  firstName     String?
+  lastName      String?
+  phone         String?
+  avatar        String?
+  role          UserRole   @default(STUDENT)
+  isActive      Boolean    @default(true)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  // Relations
+  student       Student?
+  maintenanceStaff MaintenanceStaff?
+  notifications Notification[]
+  announcements Announcement[]
+
+  @@index([email])
+  @@index([username])
+  @@index([role])
+}
+
+model Student {
+  id                String          @id @default(cuid())
+  userId            String          @unique
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studentId         String          @unique
+  department        String?
+  yearOfStudy       Int?            // 1, 2, 3, 4
+  gender            String?
+  emergencyContact  String?
+  emergencyPhone    String?
+  roomId            String?
+  room              Room?           @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  // Relations
+  applications      Accommodation[]
+  maintenanceRequests MaintenanceRequest[]
+  payments          Payment[]
+  complaints        Complaint[]
+
+  @@index([studentId])
+  @@index([roomId])
+}
+
+model MaintenanceStaff {
+  id              String          @id @default(cuid())
+  userId          String          @unique
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialization  String?         // Plumbing, Electrical, General, etc.
+  phone           String?
+  isAvailable     Boolean         @default(true)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  // Relations
+  assignedRequests MaintenanceRequest[]
+
+  @@index([isAvailable])
+}
+
+// Residence Models
+model ResidenceBlock {
+  id              String          @id @default(cuid())
+  name            String          @unique
+  location        String?
+  totalRooms      Int?
+  genderRestricted String?        // None, Male, Female
+  description     String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  // Relations
+  rooms           Room[]
+  announcements   Announcement[]
+
+  @@index([name])
+}
+
+model Room {
+  id              String          @id @default(cuid())
+  roomNumber      String          @unique
+  blockId         String
+  block           ResidenceBlock  @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  floor           Int?
+  capacity        Int             @default(1)
+  currentOccupancy Int            @default(0)
+  isAvailable     Boolean         @default(true)
+  amenities       Json?           // WiFi, AC, Bathroom, etc.
+  rentPerSemester Float?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  // Relations
+  occupants       Student[]
+  maintenanceRequests MaintenanceRequest[]
+
+  @@index([blockId])
+  @@index([isAvailable])
+}
+
+model Accommodation {
+  id              String          @id @default(cuid())
+  studentId       String
+  student         Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  status          ApplicationStatus @default(PENDING)
+  preferredRoomType String?
+  allocatedRoomId String?
+  applicationDate DateTime        @default(now())
+  allocatedDate   DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([studentId])
+  @@index([status])
+}
+
+// Maintenance Models
+model MaintenanceRequest {
+  id              String          @id @default(cuid())
+  studentId       String
+  student         Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  roomId          String?
+  room            Room?           @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  title           String
+  description     String
+  category        String?         // Plumbing, Electrical, General, etc.
+  priority        MaintenancePriority @default(NORMAL)
+  status          MaintenanceStatus @default(OPEN)
+  assignedToId    String?
+  assignedStaff   MaintenanceStaff? @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+  imageUrl        String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  completedAt     DateTime?
+
+  @@index([studentId])
+  @@index([status])
+  @@index([priority])
+  @@index([assignedToId])
+}
+
+// Payment Models
+model Payment {
+  id              String          @id @default(cuid())
+  studentId       String
+  student         Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  amount          Float
+  semester        String?         // Fall 2024, Spring 2025, etc.
+  status          PaymentStatus   @default(PENDING)
+  paymentMethod   String?         // credit_card, bank_transfer, etc.
+  referenceNumber String          @unique
+  createdAt       DateTime        @default(now())
+  completedAt     DateTime?
+
+  @@index([studentId])
+  @@index([status])
+}
+
+// Communication Models
+model Notification {
+  id              String          @id @default(cuid())
+  userId          String
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title           String
+  message         String?
+  type            NotificationType @default(SYSTEM)
+  isRead          Boolean         @default(false)
+  createdAt       DateTime        @default(now())
+
+  @@index([userId])
+  @@index([isRead])
+}
+
+model Announcement {
+  id              String          @id @default(cuid())
+  title           String
+  message         String?
+  targetAudience  String          @default("all") // all, students, staff, block_specific
+  blockId         String?
+  block           ResidenceBlock? @relation(fields: [blockId], references: [id], onDelete: SetNull)
+  createdById     String
+  createdBy       User            @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([createdById])
+  @@index([targetAudience])
+}
+
+model Complaint {
+  id              String          @id @default(cuid())
+  studentId       String
+  student         Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  title           String
+  description     String
+  status          String          @default("open") // open, in_review, resolved, closed
+  priority        String          @default("normal")
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([studentId])
+  @@index([status])
+}
+
+// Analytics & AI Models
+model AnalyticsData {
+  id              String          @id @default(cuid())
+  metricType      String          // occupancy, maintenance, payment, etc.
+  value           Float
+  blockId         String?
+  roomId          String?
+  timestamp       DateTime        @default(now())
+
+  @@index([metricType])
+  @@index([timestamp])
+}
+
+model AIRecommendation {
+  id              String          @id @default(cuid())
+  type            String          // room_allocation, maintenance_prediction, etc.
+  data            Json
+  confidence      Float           // 0-1
+  createdAt       DateTime        @default(now())
+
+  @@index([type])
+}

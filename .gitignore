@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Testing
+coverage/
+*.lcov
+
+# Next.js
+.next/
+out/
+build/
+
+# Production
+dist/
+
+# Misc
+.DS_Store
+.env.local
+.env.*.local
+*.log
+*.swp
+*.swo
+
+# Editor
+.vscode/
+.idea/
+*.sublime-workspace
+*.sublime-project
+
+# Prisma
+prisma/.env
+prisma/migrations/
+
+# Env files
+.env
+.env.*
+!.env.example
